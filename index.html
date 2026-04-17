@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>信用卡與消費管理系統 - 增強分析版</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for Excel Export/Import -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js for Data Visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .tab-active {
+            border-bottom: 3px solid #4f46e5;
+            color: #4f46e5;
+            background-color: #f9fafb;
+        }
+        .category-pill-active {
+            background-color: #4f46e5;
+            color: white;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        
+        .last-installment-row {
+            background-color: #be123c !important;
+            color: white !important;
+        }
+        .last-installment-row div, .last-installment-row td {
+            color: white !important;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+        <!-- Header -->
+        <div class="bg-indigo-600 p-6 text-white flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-2xl font-bold">信用卡與消費管理系統</h1>
+                <p class="text-indigo-100 text-sm">進階圖表分析與精準計算功能已更新</p>
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="exportFullBackup()" class="bg-indigo-500 hover:bg-indigo-400 px-4 py-2 rounded-lg text-sm font-medium transition shadow">完整備份</button>
+                <label class="bg-white text-indigo-600 hover:bg-indigo-50 px-4 py-2 rounded-lg text-sm font-medium cursor-pointer transition shadow">
+                    匯入數據 <input type="file" class="hidden" accept=".xlsx, .xls" onchange="importData(event)">
+                </label>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="flex border-b overflow-x-auto bg-gray-50">
+            <button onclick="switchTab('cards')" id="tab-cards" class="flex-1 min-w-[100px] py-4 text-center font-bold text-gray-500 transition tab-active">卡片管理</button>
+            <button onclick="switchTab('expenses')" id="tab-expenses" class="flex-1 min-w-[100px] py-4 text-center font-bold text-gray-500 transition">消費紀錄</button>
+            <button onclick="switchTab('cat-mgmt')" id="tab-cat-mgmt" class="flex-1 min-w-[100px] py-4 text-center font-bold text-gray-500 transition">分類管理</button>
+            <button onclick="switchTab('charts')" id="tab-charts" class="flex-1 min-w-[100px] py-4 text-center font-bold text-gray-500 transition">分析圖表</button>
+        </nav>
+
+        <!-- Main Content Area -->
+        <div class="p-6">
+            
+            <!-- Tab 1: Cards Management -->
+            <section id="section-cards" class="space-y-6">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-xl font-bold text-gray-800">卡片清單</h2>
+                        <button onclick="exportSpecific('cards')" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1 rounded-full">匯出此頁</button>
+                    </div>
+                    <button onclick="openCardModal()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow transition">+ 新增卡片</button>
+                </div>
+                <div id="cardsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </section>
+
+            <!-- Tab 2: Expense Management -->
+            <section id="section-expenses" class="hidden space-y-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div class="flex items-center gap-2 overflow-x-auto pb-2 w-full md:w-auto">
+                        <div class="flex space-x-2" id="filterCategories"></div>
+                        <button onclick="exportSpecific('expenses')" class="whitespace-nowrap text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1 rounded-full">匯出此頁</button>
+                    </div>
+                    <button onclick="openExpenseModal()" class="bg-indigo-500 hover:bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold shadow transition w-full md:w-auto">+ 新增消費</button>
+                </div>
+
+                <div class="overflow-x-auto bg-white rounded-xl border border-gray-100 shadow-sm">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="px-4 py-3 text-xs font-bold text-gray-500 uppercase">日期 / 類別</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase">地點 / 方式 / 備註</th>
+                                <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase">金額</th>
+                                <th class="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase">帳單月</th>
+                                <th class="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase">繳款日</th>
+                                <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="expTableBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tab 3: Category Management -->
+            <section id="section-cat-mgmt" class="hidden space-y-6">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-xl font-bold text-gray-800">分類與地點管理</h2>
+                        <button onclick="exportSpecific('categories')" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1 rounded-full">匯出此頁</button>
+                    </div>
+                </div>
+                <div id="categoryManagerGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </section>
+
+            <!-- Tab 4: Charts (Enhanced with Date Filter) -->
+            <section id="section-charts" class="hidden space-y-6">
+                <!-- Date Filter for Charts -->
+                <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-wrap items-end gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">起始日期</label>
+                        <input type="date" id="chart-start-date" class="border rounded-lg p-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">結束日期</label>
+                        <input type="date" id="chart-end-date" class="border rounded-lg p-2 text-sm">
+                    </div>
+                    <button onclick="renderCharts()" class="bg-indigo-600 text-white px-6 py-2 rounded-lg text-sm font-bold shadow hover:bg-indigo-700 transition">套用篩選</button>
+                    <button onclick="resetChartDate()" class="text-gray-500 text-sm underline px-2 py-2">重設日期</button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Category Chart -->
+                    <div class="bg-gray-50 p-6 rounded-2xl border border-gray-100">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="font-bold text-gray-700">類別支出比例</h3>
+                            <span id="total-cat-amount" class="text-indigo-600 font-bold"></span>
+                        </div>
+                        <div class="relative h-[300px]">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Pay Method Chart -->
+                    <div class="bg-gray-50 p-6 rounded-2xl border border-gray-100">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="font-bold text-gray-700">支付方式分析</h3>
+                            <span id="total-pay-amount" class="text-indigo-600 font-bold"></span>
+                        </div>
+                        <div class="relative h-[300px]">
+                            <canvas id="payMethodChart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Card Spend Chart -->
+                    <div class="bg-gray-50 p-6 rounded-2xl border border-gray-100 lg:col-span-2">
+                        <h3 class="font-bold text-gray-700 mb-4">各卡消費總計</h3>
+                        <div class="relative h-[300px]">
+                            <canvas id="cardChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modalOverlay" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-50">
+        <div id="cardModal" class="bg-white rounded-2xl p-6 w-full max-w-md hidden">
+            <h3 class="text-xl font-bold mb-4" id="cardModalTitle">卡片資訊</h3>
+            <div class="space-y-4">
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">擁有人</label><input id="c_owner" class="w-full border rounded-lg p-2"></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">銀行</label><input id="c_bank" class="w-full border rounded-lg p-2"></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">卡片名稱</label><input id="c_name" class="w-full border rounded-lg p-2"></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">結帳日 (1-31)</label><input id="c_close" type="number" class="w-full border rounded-lg p-2"></div>
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">繳款日 (1-31)</label><input id="c_due" type="number" class="w-full border rounded-lg p-2"></div>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-2">
+                <button onclick="closeModal()" class="text-gray-500 px-4 py-2">取消</button>
+                <button onclick="saveCard()" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold">儲存</button>
+            </div>
+        </div>
+
+        <div id="expenseModal" class="bg-white rounded-2xl p-6 w-full max-w-md hidden overflow-y-auto max-h-[90vh]">
+            <h3 class="text-xl font-bold mb-4" id="expModalTitle">消費紀錄</h3>
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">日期</label><input id="e_date" type="date" class="w-full border rounded-lg p-2"></div>
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">金額</label><input id="e_amount" type="number" class="w-full border rounded-lg p-2"></div>
+                </div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">分類</label><div class="flex flex-wrap gap-2 mb-2" id="quickCats"></div><input id="e_category" class="w-full border rounded-lg p-2"></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">地點快選</label><div class="flex flex-wrap gap-2 mb-2 min-h-[1.5rem]" id="quickLocs"></div><input id="e_location" class="w-full border rounded-lg p-2"></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">支付方式</label><select id="e_payMethod" onchange="toggleCardSelect()" class="w-full border rounded-lg p-2"><option value="cash">現金</option><option value="credit">信用卡</option></select></div>
+                <div id="cardSelectGroup" class="hidden space-y-4 border-l-4 border-indigo-100 pl-3">
+                    <select id="e_cardIdx" class="w-full border rounded-lg p-2"></select>
+                    <div class="flex items-center"><input type="checkbox" id="e_isInst" onchange="toggleInst()" class="mr-2"><label class="text-sm">分期付款</label></div>
+                    <div id="instGroup" class="hidden"><input id="e_instCount" type="number" placeholder="期數" class="w-full border rounded-lg p-2"></div>
+                </div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">備註</label><input id="e_note" class="w-full border rounded-lg p-2"></div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-2">
+                <button onclick="closeModal()" class="text-gray-500 px-4 py-2">取消</button>
+                <button onclick="saveExpense()" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold">儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-xl opacity-0 transition-opacity z-[100] text-sm pointer-events-none"></div>
+
+    <script>
+        let cards = JSON.parse(localStorage.getItem('cc_manager_cards')) || [];
+        let expenses = JSON.parse(localStorage.getItem('cc_manager_expenses')) || [];
+        let categoryMap = JSON.parse(localStorage.getItem('cc_manager_cat_map')) || {
+            "食": ["麥當勞", "星巴克"], "衣": ["UNIQLO"], "住": ["台電"], "行": ["中油"], "育": ["誠品"], "樂": ["Netflix"], "其他": ["雜項"]
+        };
+        let editIdx = -1;
+        let currentFilterCat = 'all';
+        let charts = {}; // Store Chart instances to destroy before re-render
+
+        function switchTab(tab) {
+            ['cards', 'expenses', 'cat-mgmt', 'charts'].forEach(t => {
+                document.getElementById(`section-${t}`).classList.add('hidden');
+                document.getElementById(`tab-${t}`).classList.remove('tab-active');
+            });
+            document.getElementById(`section-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+            if (tab === 'cards') renderCards();
+            if (tab === 'expenses') renderExpenses();
+            if (tab === 'cat-mgmt') renderCategoryManager();
+            if (tab === 'charts') {
+                if (!document.getElementById('chart-start-date').value) resetChartDate();
+                renderCharts();
+            }
+        }
+
+        // --- Export & Import ---
+        function exportSpecific(type) {
+            const wb = XLSX.utils.book_new();
+            if (type === 'cards') {
+                const data = cards.map(c => ({ '擁有人': c.owner, '銀行': c.bank, '卡片名稱': c.cardName, '結帳日': c.closingDate, '繳款日': c.dueDate }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "卡片清單");
+                XLSX.writeFile(wb, "卡片資料匯出.xlsx");
+            } else if (type === 'expenses') {
+                const data = expenses.map(e => ({ '日期': e.date, '金額': e.amount, '類別': e.category, '地點': e.location, '支付方式': e.payMethod, '卡片索引': e.cardIdx, '分期': e.isInst ? '是' : '否', '期數': e.instCount, '備註': e.note }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "消費紀錄");
+                XLSX.writeFile(wb, "消費紀錄匯出.xlsx");
+            } else if (type === 'categories') {
+                const data = [];
+                Object.keys(categoryMap).forEach(cat => categoryMap[cat].forEach(loc => data.push({ '分類名稱': cat, '常用地點': loc })));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "分類與地點");
+                XLSX.writeFile(wb, "分類地點匯出.xlsx");
+            }
+        }
+
+        function exportFullBackup() {
+            const wb = XLSX.utils.book_new();
+            const expData = expenses.map(e => ({ '日期': e.date, '金額': e.amount, '類別': e.category, '地點': e.location, '支付方式': e.payMethod, '卡片索引': e.cardIdx, '分期': e.isInst, '期數': e.instCount, '備註': e.note }));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expData), "消費紀錄");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cards.map(c=>({ '擁有人': c.owner, '銀行': c.bank, '卡片名稱': c.cardName, '結帳日': c.closingDate, '繳款日': c.dueDate }))), "卡片清單");
+            const catData = [];
+            Object.keys(categoryMap).forEach(cat => categoryMap[cat].forEach(loc => catData.push({ '分類名稱': cat, '常用地點': loc })));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catData), "分類與地點");
+            XLSX.writeFile(wb, `財務系統完整備份_${new Date().toLocaleDateString()}.xlsx`);
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    let importCount = 0;
+                    if (wb.SheetNames.includes("消費紀錄")) {
+                        const raw = XLSX.utils.sheet_to_json(wb.Sheets["消費紀錄"]);
+                        expenses = raw.map(r => ({
+                            date: r['日期'], 
+                            amount: Number(r['金額']), 
+                            category: r['類別'], 
+                            location: r['地點'] || '', 
+                            payMethod: r['支付方式'] || 'cash', 
+                            cardIdx: parseInt(r['卡片索引']) || 0,
+                            isInst: r['分期'] === '是' || r['分期'] === true, 
+                            instCount: parseInt(r['期數']) || 1, 
+                            note: r['備註'] || ''
+                        }));
+                        localStorage.setItem('cc_manager_expenses', JSON.stringify(expenses));
+                        importCount++;
+                    }
+                    if (wb.SheetNames.includes("卡片清單")) {
+                        const raw = XLSX.utils.sheet_to_json(wb.Sheets["卡片清單"]);
+                        cards = raw.map(r => ({ owner: r['擁有人'], bank: r['銀行'], cardName: r['卡片名稱'], closingDate: parseInt(r['結帳日']), dueDate: parseInt(r['繳款日']) }));
+                        localStorage.setItem('cc_manager_cards', JSON.stringify(cards));
+                        importCount++;
+                    }
+                    if (wb.SheetNames.includes("分類與地點")) {
+                        const raw = XLSX.utils.sheet_to_json(wb.Sheets["分類與地點"]);
+                        const newMap = {};
+                        raw.forEach(r => {
+                            const cat = r['分類名稱']; const loc = r['常用地點'];
+                            if (!newMap[cat]) newMap[cat] = [];
+                            if (loc) newMap[cat].push(loc);
+                        });
+                        categoryMap = newMap;
+                        localStorage.setItem('cc_manager_cat_map', JSON.stringify(categoryMap));
+                        importCount++;
+                    }
+                    if (importCount > 0) { showToast(`成功匯入 ${importCount} 個資料表`); setTimeout(() => location.reload(), 1000); }
+                    else { showToast("找不到相容的資料表"); }
+                } catch (err) { showToast("匯入失敗"); }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // --- Logic ---
+        function getBillingInfo(expenseDateStr, card) {
+            if (!card) return { billMonth: '現金', dueDate: '-' };
+            const d = new Date(expenseDateStr);
+            let year = d.getFullYear(); let month = d.getMonth() + 1; const day = d.getDate();
+            if (day > card.closingDate) { month += 1; if (month > 12) { month = 1; year += 1; } }
+            const billMonth = `${year}/${month.toString().padStart(2, '0')}`;
+            const dueDay = card.dueDate || 1;
+            const dueDate = `${year}/${month.toString().padStart(2, '0')}/${dueDay.toString().padStart(2, '0')}`;
+            return { billMonth, dueDate };
+        }
+
+        function renderCards() {
+            const container = document.getElementById('cardsContainer');
+            container.innerHTML = cards.map((c, idx) => `
+                <div class="bg-indigo-600 p-5 rounded-2xl text-white shadow-lg relative group">
+                    <div class="flex justify-between">
+                        <span class="text-[10px] bg-white/20 px-2 py-0.5 rounded">${c.bank}</span>
+                        <div class="opacity-0 group-hover:opacity-100 transition">
+                            <button onclick="editCard(${idx})" class="text-xs mr-2">編輯</button>
+                            <button onclick="deleteCard(${idx})" class="text-xs text-red-300">刪除</button>
+                        </div>
+                    </div>
+                    <div class="text-lg font-bold mt-2">${c.cardName}</div>
+                    <div class="mt-4 flex justify-between items-end border-t border-white/10 pt-3">
+                        <div class="text-xs">結帳日: <b>${c.closingDate}</b></div>
+                        <div class="text-xs bg-orange-500 px-2 py-0.5 rounded">繳款日: <b>${c.dueDate || '-'}</b></div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderExpenses() {
+            const body = document.getElementById('expTableBody');
+            const filterContainer = document.getElementById('filterCategories');
+            const allCats = ['all', ...Object.keys(categoryMap)];
+            filterContainer.innerHTML = allCats.map(cat => `
+                <button onclick="setFilter('${cat}')" class="whitespace-nowrap px-4 py-1 rounded-full text-xs font-medium border transition ${currentFilterCat === cat ? 'category-pill-active border-indigo-600' : 'bg-white text-gray-500 border-gray-200'}">
+                    ${cat === 'all' ? '全部' : cat}
+                </button>
+            `).join('');
+            
+            let displayList = [];
+            expenses.forEach((e, idx) => {
+                if (currentFilterCat !== 'all' && e.category !== currentFilterCat) return;
+                const totalAmt = Number(e.amount); // Force Number
+                if (e.payMethod === 'credit' && e.isInst && e.instCount > 1) {
+                    const baseAmount = Math.floor(totalAmt / e.instCount);
+                    const lastAmount = totalAmt - (baseAmount * (e.instCount - 1));
+                    for (let p = 1; p <= e.instCount; p++) {
+                        let d = new Date(e.date); d.setMonth(d.getMonth() + (p - 1));
+                        const isLast = (p === e.instCount);
+                        displayList.push({ ...e, date: d.toISOString().split('T')[0], currentP: p, isV: p > 1, oIdx: idx, dAmount: isLast ? lastAmount : baseAmount, isLastInstallment: isLast });
+                    }
+                } else {
+                    displayList.push({ ...e, currentP: 1, isV: false, oIdx: idx, dAmount: totalAmt, isLastInstallment: false });
+                }
+            });
+            displayList.sort((a, b) => new Date(b.date) - new Date(a.date));
+            body.innerHTML = displayList.map(e => {
+                const card = e.payMethod === 'credit' ? cards[e.cardIdx] : null;
+                const info = getBillingInfo(e.date, card);
+                const rowClass = e.isLastInstallment ? 'last-installment-row' : (e.isV ? 'bg-blue-50/30' : '');
+                const noteContent = e.note ? `<div class="text-[10px] italic mt-0.5 ${e.isLastInstallment ? 'text-white/80' : 'text-gray-500'}">備註: ${e.note}</div>` : '';
+                return `<tr class="hover:opacity-90 transition ${rowClass}">
+                    <td class="px-4 py-3"><div class="text-sm font-bold">${e.date}</div><div class="text-[10px] ${e.isLastInstallment ? 'text-white/80' : 'text-indigo-500'} font-bold">${e.category}</div></td>
+                    <td class="px-4 py-3"><div class="text-sm font-medium">${e.location || '-'} <span class="text-[10px] ${e.isLastInstallment ? 'text-white font-bold' : 'text-indigo-400'}">${e.isInst?`[${e.currentP}/${e.instCount}]${e.isLastInstallment?' (結清)':''}`:''}</span></div><div class="text-[10px] ${e.isLastInstallment?'text-white/70':'text-gray-400'}">${card?card.bank:'現金'}</div>${noteContent}</td>
+                    <td class="px-4 py-3 text-right font-bold">$${e.dAmount.toLocaleString()}</td>
+                    <td class="px-4 py-3 text-center text-xs font-bold ${e.isLastInstallment?'text-white':'text-gray-600'}">${info.billMonth}</td>
+                    <td class="px-4 py-3 text-center text-xs font-bold ${e.isLastInstallment?'text-yellow-200':'text-orange-600'}">${info.dueDate}</td>
+                    <td class="px-4 py-3 text-right">${!e.isV?`<button onclick="editExpense(${e.oIdx})" class="${e.isLastInstallment?'text-white underline':'text-indigo-600'} mr-2 text-xs">編輯</button><button onclick="deleteExpense(${e.oIdx})" class="${e.isLastInstallment?'text-white underline':'text-red-500'} text-xs">刪除</button>`:`<span class="text-[10px] opacity-60">分期生成</span>`}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderCategoryManager() {
+            const container = document.getElementById('categoryManagerGrid');
+            container.innerHTML = Object.keys(categoryMap).map(cat => `
+                <div class="bg-white border p-4 rounded-xl shadow-sm">
+                    <div class="flex justify-between items-center mb-3"><h3 class="font-bold text-indigo-600">${cat}</h3><button onclick="addLocToCat('${cat}')" class="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-1 rounded font-bold">+ 地點</button></div>
+                    <div class="flex flex-wrap gap-2">${categoryMap[cat].map(loc => `<span class="flex items-center bg-gray-50 text-gray-600 px-2 py-1 rounded border text-[10px]">${loc}<button onclick="removeLoc('${cat}', '${loc}')" class="ml-1 text-red-300">×</button></span>`).join('')}</div>
+                </div>`).join('');
+        }
+
+        // --- Chart Enhanced Rendering ---
+        function resetChartDate() {
+            const now = new Date();
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+            document.getElementById('chart-start-date').value = firstDay;
+            document.getElementById('chart-end-date').value = lastDay;
+            renderCharts();
+        }
+
+        function renderCharts() {
+            const startDate = document.getElementById('chart-start-date').value;
+            const endDate = document.getElementById('chart-end-date').value;
+
+            // Filter data by date
+            const filteredExpenses = expenses.filter(e => {
+                return (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate);
+            });
+
+            // Aggregation objects
+            const catSums = {};
+            const paySums = {};
+            const cardSums = {};
+            let totalPeriod = 0;
+
+            filteredExpenses.forEach(e => {
+                const amount = Number(e.amount); // Precision fix: Correct addition
+                totalPeriod += amount;
+                
+                // Category Sum
+                catSums[e.category] = (catSums[e.category] || 0) + amount;
+                
+                // Pay Method Sum
+                const pType = e.payMethod === 'credit' ? '信用卡' : '現金';
+                paySums[pType] = (paySums[pType] || 0) + amount;
+
+                // Card Sum
+                const k = (e.payMethod === 'credit' && cards[e.cardIdx]) ? cards[e.cardIdx].bank : '現金';
+                cardSums[k] = (cardSums[k] || 0) + amount;
+            });
+
+            document.getElementById('total-cat-amount').innerText = `總計: $${totalPeriod.toLocaleString()}`;
+            document.getElementById('total-pay-amount').innerText = `總計: $${totalPeriod.toLocaleString()}`;
+
+            // Cleanup old charts
+            ['categoryChart', 'payMethodChart', 'cardChart'].forEach(id => {
+                if (charts[id]) charts[id].destroy();
+            });
+
+            const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
+
+            // 1. Category Doughnut
+            charts.categoryChart = new Chart(document.getElementById('categoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(catSums),
+                    datasets: [{ data: Object.values(catSums), backgroundColor: colors }]
+                },
+                options: { maintainAspectRatio: false }
+            });
+
+            // 2. Pay Method Pie
+            charts.payMethodChart = new Chart(document.getElementById('payMethodChart'), {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(paySums),
+                    datasets: [{ data: Object.values(paySums), backgroundColor: ['#4f46e5', '#94a3b8'] }]
+                },
+                options: { maintainAspectRatio: false }
+            });
+
+            // 3. Card Bar
+            charts.cardChart = new Chart(document.getElementById('cardChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(cardSums),
+                    datasets: [{ label: '區間支出', data: Object.values(cardSums), backgroundColor: '#4f46e5', borderRadius: 8 }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        // --- Basic UI Controls ---
+        function saveCard() {
+            const data = { owner: document.getElementById('c_owner').value, bank: document.getElementById('c_bank').value, cardName: document.getElementById('c_name').value, closingDate: parseInt(document.getElementById('c_close').value), dueDate: parseInt(document.getElementById('c_due').value) };
+            if (!data.bank || isNaN(data.closingDate)) return showToast('請填寫完整資訊');
+            if (editIdx > -1) cards[editIdx] = data; else cards.push(data);
+            localStorage.setItem('cc_manager_cards', JSON.stringify(cards)); closeModal(); renderCards();
+        }
+        function editCard(idx) { editIdx = idx; const c = cards[idx]; document.getElementById('c_owner').value = c.owner; document.getElementById('c_bank').value = c.bank; document.getElementById('c_name').value = c.cardName; document.getElementById('c_close').value = c.closingDate; document.getElementById('c_due').value = c.dueDate; document.getElementById('modalOverlay').classList.remove('hidden'); document.getElementById('cardModal').classList.remove('hidden'); }
+        function deleteCard(idx) { if (confirm('確定刪除？')) { cards.splice(idx, 1); localStorage.setItem('cc_manager_cards', JSON.stringify(cards)); renderCards(); } }
+        
+        function saveExpense() {
+            const data = { 
+                date: document.getElementById('e_date').value, 
+                amount: Number(document.getElementById('e_amount').value), 
+                category: document.getElementById('e_category').value, 
+                location: document.getElementById('e_location').value, 
+                payMethod: document.getElementById('e_payMethod').value, 
+                cardIdx: parseInt(document.getElementById('e_cardIdx').value), 
+                isInst: document.getElementById('e_isInst').checked, 
+                instCount: parseInt(document.getElementById('e_instCount').value) || 1, 
+                note: document.getElementById('e_note').value 
+            };
+            if (!data.date || isNaN(data.amount) || !data.category) return showToast('請填寫完整');
+            if (editIdx > -1) expenses[editIdx] = data; else expenses.push(data);
+            localStorage.setItem('cc_manager_expenses', JSON.stringify(expenses)); closeModal(); renderExpenses();
+        }
+
+        function editExpense(idx) { editIdx = idx; const e = expenses[idx]; openExpenseModal(); document.getElementById('e_date').value = e.date; document.getElementById('e_amount').value = e.amount; document.getElementById('e_category').value = e.category; document.getElementById('e_location').value = e.location; document.getElementById('e_payMethod').value = e.payMethod; document.getElementById('e_cardIdx').value = e.cardIdx; document.getElementById('e_isInst').checked = e.isInst; document.getElementById('e_instCount').value = e.instCount; document.getElementById('e_note').value = e.note; toggleCardSelect(); toggleInst(); setCat(e.category); document.getElementById('e_location').value = e.location; }
+        function deleteExpense(idx) { if (confirm('確定刪除？')) { expenses.splice(idx, 1); localStorage.setItem('cc_manager_expenses', JSON.stringify(expenses)); renderExpenses(); } }
+        function setCat(cat) { document.getElementById('e_category').value = cat; const locs = categoryMap[cat] || []; document.getElementById('quickLocs').innerHTML = locs.map(l => `<button onclick="setLoc('${l}')" class="bg-indigo-50 px-2 py-0.5 rounded text-[10px] text-indigo-600 border border-indigo-100">${l}</button>`).join(''); }
+        function setLoc(l) { document.getElementById('e_location').value = l; }
+        function openCardModal() { editIdx = -1; closeModal(); ['c_owner', 'c_bank', 'c_name', 'c_close', 'c_due'].forEach(id => document.getElementById(id).value = ''); document.getElementById('modalOverlay').classList.remove('hidden'); document.getElementById('cardModal').classList.remove('hidden'); }
+        function openExpenseModal() { editIdx = -1; closeModal(); document.getElementById('e_date').valueAsDate = new Date(); ['e_amount', 'e_category', 'e_location', 'e_note'].forEach(id => document.getElementById(id).value = ''); document.getElementById('e_payMethod').value = 'cash'; document.getElementById('e_isInst').checked = false; document.getElementById('e_cardIdx').innerHTML = cards.map((c, i) => `<option value="${i}">${c.bank} - ${c.cardName}</option>`).join(''); document.getElementById('quickCats').innerHTML = Object.keys(categoryMap).map(c => `<button onclick="setCat('${c}')" class="bg-gray-100 px-2 py-0.5 rounded text-[10px]">${c}</button>`).join(''); toggleCardSelect(); toggleInst(); document.getElementById('modalOverlay').classList.remove('hidden'); document.getElementById('expenseModal').classList.remove('hidden'); }
+        function toggleCardSelect() { document.getElementById('cardSelectGroup').classList.toggle('hidden', document.getElementById('e_payMethod').value !== 'credit'); }
+        function toggleInst() { document.getElementById('instGroup').classList.toggle('hidden', !document.getElementById('e_isInst').checked); }
+        function closeModal() { document.querySelectorAll('#cardModal, #expenseModal, #modalOverlay').forEach(el => el.classList.add('hidden')); }
+        function showToast(m) { const t = document.getElementById('toast'); t.innerText = m; t.classList.remove('opacity-0'); setTimeout(() => t.classList.add('opacity-0'), 2000); }
+        function setFilter(c) { currentFilterCat = c; renderExpenses(); }
+        function addLocToCat(cat) { const loc = prompt('請輸入新地點：'); if (loc) { if(!categoryMap[cat]) categoryMap[cat]=[]; categoryMap[cat].push(loc); localStorage.setItem('cc_manager_cat_map', JSON.stringify(categoryMap)); renderCategoryManager(); } }
+        function removeLoc(cat, loc) { categoryMap[cat] = categoryMap[cat].filter(l => l !== loc); localStorage.setItem('cc_manager_cat_map', JSON.stringify(categoryMap)); renderCategoryManager(); }
+
+        window.onload = () => { renderCards(); };
+    </script>
+</body>
+</html>
